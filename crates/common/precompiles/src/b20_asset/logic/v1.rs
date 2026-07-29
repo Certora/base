@@ -68,6 +68,13 @@ impl AssetV1 {
         let to_balance = token.accounting().balance_of(to)?;
         let new_to_balance =
             to_balance.checked_add(amount).ok_or_else(BasePrecompileError::under_overflow)?;
+        //    MUTATION for the Certora verification. Uncomment the line below to run mutated code (and comment out the
+        //    two lines above): it over-credits the receiver by one. Expected outcome from
+        //    `certora/asset_transfer_mutation.conf` is `rule_transfer_credits_receiver` Violated and
+        //    `rule_transfer_debits_sender` Verified.
+        // let new_to_balance = to_balance
+        //     .checked_add(amount + U256::ONE)
+        //     .ok_or_else(BasePrecompileError::under_overflow)?;
         token.accounting_mut().set_balance(to, new_to_balance)?;
         token.accounting_mut().emit_event(IB20::Transfer { from, to, amount }.encode_log_data())
     }

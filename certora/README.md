@@ -28,6 +28,8 @@ All four assume the call succeeded. `transfer` has a dozen revert paths and none
 of them writes state, so a balance property's content lives entirely on the
 success path.
 
+All four verify (`unsat`) against `AssetV1`.
+
 ## Modelling restrictions
 
 `U256` is `ruint`'s four-limb `Uint<256, 4>`, and full-width limb arithmetic is
@@ -71,5 +73,6 @@ assertion that *can* be violated is necessarily reachable.
 `certoraSorobanProver` ships with `certora-cli`:
 
 ```sh
+rustup target add wasm32-unknown-unknown
 pip install -U certora-cli
 ```

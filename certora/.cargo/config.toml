@@ -1,5 +1,4 @@
-# The harness only ever builds for the prover. Pinning the target here means a bare `cargo build`
-# produces the wasm rather than failing to link the `cdylib` against the undefined `CVT_*` symbols
-# that the prover supplies.
+# The harness only builds for the prover. Pinning the target means a bare `cargo build` produces
+# the wasm instead of failing to link against the prover's `CVT_*` symbols.
 [build]
 target = "wasm32-unknown-unknown"

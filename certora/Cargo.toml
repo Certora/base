@@ -9,9 +9,8 @@ homepage = "https://github.com/base/base"
 repository = "https://github.com/base/base"
 publish = false
 
-# Own workspace root: this crate is excluded from the repo workspace so that
-# `cargo build` at the repo root never tries to link a `cdylib` against the
-# unresolved `CVT_*` symbols that `cvlr` declares.
+# Own workspace root, so `cargo build` at the repo root never tries to link this `cdylib` against
+# the undefined `CVT_*` symbols the prover supplies.
 [workspace]
 
 [lib]
@@ -23,9 +22,8 @@ workspace = true
 [dependencies]
 # certora
 #
-# The leaf crates rather than the `cvlr` umbrella: `cvlr` re-exports `cvlr-spec`, which links `std`,
-# and that would pull `dlmalloc` and the panic-formatting machinery into the verification target.
-# These two are dependency-free and `no_std`, so the wasm stays freestanding.
+# The leaf crates, not the `cvlr` umbrella: `cvlr` re-exports `cvlr-spec`, which links `std` and
+# would pull `dlmalloc` into the verification target. These two are `no_std`.
 cvlr-asserts = { version = "0.6.1" }
 cvlr-nondet = { version = "0.6.1", default-features = false }
 

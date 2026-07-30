@@ -1,8 +1,9 @@
-//! In-solver models of the two driven ports the asset logic talks to.
+//! In-solver models of the two storage ports the asset logic talks to.
 //!
-//! `AssetV1` reaches storage only through [`AssetAccounting`](base_common_precompiles::AssetAccounting)
-//! and [`PolicyAccounting`](base_common_precompiles::PolicyAccounting). Replacing just those two
-//! traits is enough to run the real logic in the prover — the logic itself is linked unmodified.
+//! `AssetV1` reaches storage only through
+//! [`AssetAccounting`](base_common_precompiles::AssetAccounting) and
+//! [`PolicyAccounting`](base_common_precompiles::PolicyAccounting). Replacing those two traits is
+//! enough to run the real logic in the prover, unmodified.
 
 mod map;
 pub use map::SymbolicMap;

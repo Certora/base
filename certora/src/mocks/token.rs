@@ -6,7 +6,6 @@ use crate::mocks::{MockAssetAccounting, MockPolicyAccounting};
 
 /// The holder the rules drive.
 ///
-/// This is the production [`B20AssetToken`], not a stand-in: the harness substitutes the storage
-/// ports it is generic over, so the version dispatch and `Token` wiring under test are the real
-/// ones.
+/// The production [`B20AssetToken`], not a stand-in. Only the storage ports it is generic over are
+/// substituted, so the version dispatch and `Token` wiring are real.
 pub type MockToken = B20AssetToken<MockAssetAccounting, MockPolicyAccounting>;

@@ -1,13 +1,11 @@
 //! Rules for [`AssetV1::transfer`].
 //!
-//! Every rule assumes the call succeeded. `transfer` has a dozen revert paths — pause, zero
-//! address, sender and receiver policy, insufficient balance — and none of them writes state, so
-//! the interesting content of a balance property lives entirely on the success path.
+//! Every rule assumes the call succeeded. None of `transfer`'s revert paths writes state, so a
+//! balance property has content only on the success path.
 //!
-//! Balances are read from the ghost state rather than through `Asset::balance_of`, so the property
-//! is anchored to what the logic actually wrote instead of to a second call into the code under
-//! test. The two agree by construction: `balanceOf` dispatches straight to
-//! `TokenAccounting::balance_of`, the same slot `transfer` writes.
+//! Balances are read from ghost state, not through `Asset::balance_of`, so a property is anchored
+//! to what the logic wrote rather than to a second call into the code under test. The two agree:
+//! `balanceOf` forwards to `TokenAccounting::balance_of`, the slot `transfer` writes.
 
 use alloy_primitives::{Address, U256};
 use base_common_precompiles::{Asset, AssetV1, Token};
@@ -17,8 +15,8 @@ use crate::{mocks::Balance, mocks::MockToken, symbolic::Symbolic};
 
 /// Property bodies for `transfer`.
 ///
-/// Each takes its inputs rather than drawing them, so the same body backs both the exported rule
-/// and the native sanity test below.
+/// Each takes its inputs rather than drawing them, so the rules below are just a draw and a
+/// property.
 #[derive(Debug, Clone, Copy)]
 pub struct TransferRules;
 
@@ -42,8 +40,8 @@ impl TransferRules {
 
     /// A successful transfer debits the sender by exactly `amount`.
     ///
-    /// Stated as an addition on the post-state so the property itself never subtracts — an
-    /// underflow here would be a harness artefact rather than a finding.
+    /// Stated as an addition so the property never subtracts; an underflow here would be a harness
+    /// artefact, not a finding.
     pub fn debits_sender(
         token: &mut MockToken,
         from: Address,
@@ -80,8 +78,8 @@ impl TransferRules {
 
     /// A successful transfer to self leaves the balance untouched.
     ///
-    /// The one case the three rules above exclude: `transfer_inner` writes the debit and the credit
-    /// to the same slot, so the credit must land on the already-debited value.
+    /// The case the three rules above exclude. `transfer_inner` writes the debit and credit to the
+    /// same slot, so the credit lands on the already-debited value.
     pub fn self_transfer_is_identity(
         token: &mut MockToken,
         account: Address,

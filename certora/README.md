@@ -36,8 +36,11 @@ All four verify (`unsat`) against `AssetV1`.
 expensive for the solver, so the harness verifies a **`u64`-wide fragment**:
 
 - Balances and `amount` are nondeterministic `u64` values constrained to `< 2^63`,
-  so every intermediate sum is exactly representable and no execution is pruned
-  *inside* the code under test.
+  so every intermediate sum is exactly representable and the model never truncates
+  a value the logic writes. Two branches do become unreachable: below `2^63`, the
+  `checked_sub` and `checked_add` overflow arms in `transfer_inner` cannot fire.
+  Both are revert paths, so neither matters to a rule that assumes success — but
+  the fragment is lossless for these four rules, not for `transfer_inner` itself.
 - Addresses are `u64` values widened to a word, so the space explored is `2^64`
   rather than `2^160`. Zero and non-zero both stay reachable, which is all the
   `InvalidSender` / `InvalidReceiver` guards distinguish.

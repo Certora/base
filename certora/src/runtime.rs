@@ -1,11 +1,8 @@
-//! Freestanding runtime the `wasm32-unknown-unknown` verification target needs.
+//! Allocator and panic handler the `wasm32-unknown-unknown` target needs.
 //!
-//! `base-common-precompiles` builds `no_std` (its `std` feature pulls in `getrandom`, which has no
-//! `wasm32-unknown-unknown` backend) but still uses `alloc`: every revert ABI-encodes into `Bytes`
-//! and every event encodes a `LogData`. So the harness supplies an allocator and a panic handler.
-//!
-//! On the host — where the `rt` feature runs the rules as ordinary tests — `std` provides both and
-//! everything in this module compiles out.
+//! `base-common-precompiles` builds `no_std` — its `std` feature needs `getrandom`, which has no
+//! `wasm32-unknown-unknown` backend — but still uses `alloc`: reverts encode into `Bytes`, events
+//! into `LogData`.
 
 use core::{
     alloc::{GlobalAlloc, Layout},
@@ -14,10 +11,7 @@ use core::{
 
 use cvlr_asserts::cvlr_assume;
 
-/// Size of the static arena, in bytes.
-///
-/// A single rule allocates a handful of short-lived `Vec`s (one `LogData`, at most one ABI-encoded
-/// revert), so this is roughly three orders of magnitude more than a rule needs.
+/// Size of the static arena, in bytes. Far more than the few short-lived `Vec`s a rule allocates.
 const HEAP_SIZE: usize = 1 << 16;
 
 /// Static arena backing [`BumpAllocator`].
@@ -26,22 +20,21 @@ struct Arena {
     cursor: UnsafeCell<usize>,
 }
 
-// SAFETY: the verification target is single-threaded — the prover explores one rule invocation at a
-// time and no thread is ever spawned — so the interior mutability below is never contended.
+// SAFETY: the verification target is single-threaded, so the interior mutability below is never
+// contended. No thread is ever spawned.
 unsafe impl Sync for Arena {}
 
 static ARENA: Arena = Arena { bytes: UnsafeCell::new([0; HEAP_SIZE]), cursor: UnsafeCell::new(0) };
 
-/// Monotonic bump allocator: allocation is a bounds-checked pointer add, deallocation is a no-op.
+/// Monotonic bump allocator: allocation is a pointer add, deallocation is a no-op.
 ///
-/// Deliberately the simplest allocator that works. A free list would give the solver branching and
-/// aliasing to reason about on every `Vec` growth, none of which is relevant to the properties.
+/// A free list would give the solver branching and aliasing on every `Vec` growth, none of it
+/// relevant to the properties.
 #[derive(Debug, Clone, Copy)]
 pub struct BumpAllocator;
 
-// SAFETY: `alloc` hands out a fresh, suitably aligned, non-overlapping region of `ARENA` on every
-// call, or null when the arena is exhausted; the cursor only ever advances, so no live allocation
-// is handed out twice.
+// SAFETY: every call hands out a fresh, aligned, non-overlapping region of `ARENA`. The cursor only
+// advances, so no live allocation is handed out twice.
 unsafe impl GlobalAlloc for BumpAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // SAFETY: single-threaded, and no reference into the arena outlives this block.
@@ -51,11 +44,9 @@ unsafe impl GlobalAlloc for BumpAllocator {
             let start = (*cursor).wrapping_add(align - 1) & !(align - 1);
             let end = start.wrapping_add(layout.size());
 
-            // Never fail. The arena is a harness artefact — the precompile allocates from the
-            // EVM's heap, which has no such bound — so exhausting it says nothing about the code
-            // under test. Returning null instead would put `handle_alloc_error` in the search
-            // space, and its trap would silently prune part of the success path: every successful
-            // transfer ends in `emit_event`, which allocates.
+            // Assume rather than fail: the arena bound is a harness artefact, and returning null
+            // would put `handle_alloc_error` in the search space. Its trap would drop part of the
+            // success path, since every successful transfer ends in an allocating `emit_event`.
             cvlr_assume!(*cursor <= start && start <= end && end <= HEAP_SIZE);
 
             *cursor = end;

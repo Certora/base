@@ -11,16 +11,15 @@ use crate::mocks::SymbolicMap;
 
 /// Width of the modelled balance space.
 ///
-/// `U256` is `ruint`'s four-limb `Uint<256, 4>`; every add, sub, and compare on it becomes a carry
-/// chain across four machine words. Balances are modelled as `u64` instead, which the solver
-/// handles natively. Widening is a one-line change here — `u128` in particular costs nothing, since
-/// `B20_MAX_SUPPLY_CAP` is `2^128 - 1` and no reachable balance can exceed it.
+/// `U256` is four limbs, so every add and compare is a carry chain across four words. `u64` is
+/// native for the solver. Widening is a one-line change: `u128` covers the real
+/// `B20_MAX_SUPPLY_CAP` of `2^128 - 1`.
 pub type Balance = u64;
 
 /// Number of distinct accounts the balance model holds.
 ///
-/// `transfer` touches at most two (`from` and `to`), so two slots already make it exact; the spare
-/// pair leaves room for the multi-account operations without re-tuning the harness.
+/// `transfer` touches at most two, so two would be exact. The spare pair leaves room for
+/// multi-account operations.
 pub const BALANCE_SLOTS: usize = 4;
 
 /// The modelled `account -> balance` mapping.
@@ -28,9 +27,12 @@ pub type BalanceMap = SymbolicMap<Address, Balance, BALANCE_SLOTS>;
 
 /// Token storage port backed by [`SymbolicMap`]s and scalar ghost state.
 ///
-/// Only the slots `transfer` actually reaches carry a model: balances, the pause bitmap, and the
-/// policy id. Everything else either returns a fixed value or reports itself as outside the model,
-/// so a rule that strays off the intended path fails rather than quietly succeeding.
+/// Only the slots `transfer` reaches carry a model: balances, the pause bitmap, and the policy id.
+/// Everything else returns a fixed value or `out_of_model`.
+///
+/// `out_of_model` is an `Err`, so reading an unmodelled slot reverts the operation and the
+/// `cvlr_assume!(result.is_ok())` each rule ends in drops that path. Such a read is invisible,
+/// not a failure: rules for `mint`, `burn`, `transfer_from`, or `permit` would pass vacuously.
 #[derive(Debug, Clone, Copy)]
 pub struct MockAssetAccounting {
     address: Address,
@@ -47,11 +49,10 @@ pub struct MockAssetAccounting {
 impl MockAssetAccounting {
     /// Creates a storage model with an empty balance map.
     ///
-    /// Every scalar slot is a parameter rather than a default, and [`Symbolic`](crate::Symbolic)
-    /// supplies a nondeterministic value for each. A concrete default here would be invisible: it
-    /// only matters once a rule reaches an operation that reads the slot, and at that point it
-    /// silently narrows the state space instead of failing. `allowance` and `total_supply` are the
-    /// dangerous ones — zero for either makes `transfer_from` and `burn` revert almost always.
+    /// Every scalar slot is a parameter rather than a default, so [`Symbolic`](crate::Symbolic) can
+    /// make each one nondeterministic. A default would silently narrow the state space instead of
+    /// failing: zero `allowance` or `total_supply` makes `transfer_from` and `burn` almost always
+    /// revert.
     pub const fn new(
         address: Address,
         initialized: bool,
@@ -81,17 +82,16 @@ impl MockAssetAccounting {
 
     /// Returns the modelled balance of `account` without going through the trait.
     ///
-    /// Rules use this to read the pre- and post-state, so the property is stated against the ghost
-    /// state directly rather than against another call into the code under test.
+    /// Rules read the pre- and post-state through this, so a property is stated against ghost state
+    /// rather than another call into the code under test.
     pub fn balance(&self, account: Address) -> Balance {
         self.balances.get(account)
     }
 
-    /// Returns the policy id every policy scope resolves to.
+    /// Returns the policy id every scope resolves to.
     ///
-    /// One id is shared across scopes. Authorization still varies per account — `is_authorized`
-    /// keys on `(policy_id, account)` — so the sender and receiver checks stay independent, which
-    /// is the only distinction the transfer path draws between the two scopes.
+    /// One id is shared across scopes. `is_authorized` keys on `(policy_id, account)`, so the
+    /// sender and receiver checks stay independent, the only distinction the transfer path draws.
     pub const fn policy_id(&self) -> u64 {
         self.policy_id
     }
@@ -103,14 +103,14 @@ impl MockAssetAccounting {
 
     /// Narrows a `U256` written by the logic back into the modelled width.
     ///
-    /// Rules draw every input below `Balance::MAX / 2`, so each intermediate sum is representable
-    /// and this never fires; if it does, the model is narrower than the path being explored.
+    /// Inputs are all below `Balance::MAX / 2`, so every sum is representable and the assert never
+    /// fires. It would only fire on paths that still succeed anyway — see [`SymbolicMap`].
     fn narrow(value: U256) -> Balance {
         cvlr_assert!(value <= U256::from(Balance::MAX));
         value.as_limbs()[0]
     }
 
-    /// Reports a slot the harness does not model.
+    /// Returns an `Err` for a slot the harness does not model. See the type docs.
     const fn out_of_model<T>() -> Result<T> {
         Err(BasePrecompileError::UnknownFunctionSelector([0u8; 4]))
     }

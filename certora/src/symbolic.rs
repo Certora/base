@@ -7,20 +7,20 @@ use cvlr_nondet::nondet;
 
 use crate::mocks::{Balance, MockAssetAccounting, MockPolicyAccounting, MockToken};
 
-/// Generators for symbolic values of the types the asset logic operates on.
+/// Generators for the value types the asset logic operates on.
 ///
-/// `cvlr` implements `Nondet` for the machine scalars only, so the alloy value types are built up
-/// from those here. Both generators deliberately stay inside a `u64`, which is what makes the
-/// harness tractable — see the crate-level documentation for what that restricts.
+/// `cvlr` implements `Nondet` for machine scalars only, so the alloy types are built from those.
+/// Everything stays inside a `u64` to keep the harness tractable — see the crate docs for what
+/// that restricts.
 #[derive(Debug, Clone, Copy)]
 pub struct Symbolic;
 
 impl Symbolic {
     /// Upper bound on every generated balance and amount.
     ///
-    /// Half the `u64` range, so that any sum of two generated values is still representable. That
-    /// bound is what lets the model narrow the logic's `U256` writes without ever having to prune
-    /// an execution *inside* `transfer` — no reachable path is silently dropped.
+    /// Half the `u64` range, so any sum of two values is still representable and the model never
+    /// truncates a `U256` the logic writes. It also makes the two overflow arms in `transfer_inner`
+    /// unreachable — both revert paths, so neither matters to a rule that assumes success.
     pub const MAX_BALANCE: Balance = Balance::MAX >> 1;
 
     /// Returns a symbolic boolean.
@@ -28,10 +28,10 @@ impl Symbolic {
         nondet()
     }
 
-    /// Returns a symbolic address drawn from the low `2^64` of the address space.
+    /// Returns a symbolic address from the low `2^64` of the address space.
     ///
-    /// Narrower than the real `2^160`, but the transfer path only ever compares addresses for
-    /// equality and against zero, and both remain reachable.
+    /// Narrower than the real `2^160`, but the transfer path only compares addresses for equality
+    /// and against zero. Both stay reachable.
     pub fn address() -> Address {
         Address::from_word(B256::from(U256::from(nondet::<u64>())))
     }
@@ -45,20 +45,19 @@ impl Symbolic {
 
     /// Builds a token whose pre-state is symbolic on every slot the transfer path reads.
     ///
-    /// `accounts` lists the accounts the operation will touch; each gets a symbolic balance and a
-    /// symbolic policy membership. Repeats are folded, so passing `[from, to]` with `from == to` is
-    /// well defined.
+    /// Each account in `accounts` gets a symbolic balance and policy membership. Repeats are
+    /// folded, so `[from, to]` with `from == to` is well defined.
     pub fn token(accounts: &[Address]) -> MockToken {
         let policy_id = nondet::<u64>();
 
         let mut accounting = MockAssetAccounting::new(
             Self::address(),
-            Self::bool(),                  // initialized
-            Self::balance(),               // total_supply
-            Self::balance(),               // supply_cap
-            U256::from(nondet::<u64>()),   // paused bitmap
+            Self::bool(),                // initialized
+            Self::balance(),             // total_supply
+            Self::balance(),             // supply_cap
+            U256::from(nondet::<u64>()), // paused bitmap
             policy_id,
-            Self::balance(),               // allowance
+            Self::balance(), // allowance
         );
         let mut policy = MockPolicyAccounting::new(Self::address(), Self::address());
         for account in accounts {
